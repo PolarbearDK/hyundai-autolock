@@ -1,14 +1,18 @@
-package app.ioniqlock
+package app.hyundaiautolock
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 /** All app state lives in private SharedPreferences (app sandbox, backups disabled). */
 class Prefs(context: Context) {
-    private val sp = context.applicationContext.getSharedPreferences("ioniqlock", Context.MODE_PRIVATE)
+    private val sp = context.applicationContext.getSharedPreferences("autolock", Context.MODE_PRIVATE)
 
     private fun str(key: String) = sp.getString(key, "") ?: ""
     private fun put(key: String, v: String) = sp.edit().putString(key, v).commit()
@@ -68,9 +72,79 @@ class Prefs(context: Context) {
     val logText: String get() = str("log")
 
     fun log(msg: String) {
-        Log.i("IoniqLock", msg)
+        Log.i("AutoLock", msg)
         val ts = SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(Date())
         val lines = (listOf("$ts  $msg") + logText.lines()).filter { it.isNotBlank() }.take(60)
         put("log", lines.joinToString("\n"))
+    }
+
+    // ---------- Command history (the main screen's 24-hour list) ----------
+
+    /** One lock/unlock command. [result] is [PENDING], [SUCCESS] or [FAILED]; [reason] explains a failure. */
+    data class Command(
+        val id: String,
+        val time: Long,
+        val unlock: Boolean,
+        val manual: Boolean,
+        val result: String,
+        val reason: String,
+    )
+
+    /** Newest first, last 24 hours only. */
+    val commands: List<Command>
+        get() {
+            val since = System.currentTimeMillis() - DAY_MS
+            return readCommands().filter { it.time >= since }
+        }
+
+    /** Records a command as sent now and returns its id, for [finishCommand]. */
+    fun addCommand(unlock: Boolean, manual: Boolean, result: String = PENDING, reason: String = ""): String =
+        synchronized(LOCK) {
+            val c = Command(UUID.randomUUID().toString(), System.currentTimeMillis(), unlock, manual, result, reason)
+            writeCommands(listOf(c) + readCommands())
+            c.id
+        }
+
+    fun finishCommand(id: String, success: Boolean, reason: String = "") = synchronized(LOCK) {
+        writeCommands(readCommands().map {
+            if (it.id == id) it.copy(result = if (success) SUCCESS else FAILED, reason = reason) else it
+        })
+    }
+
+    private fun readCommands(): List<Command> {
+        val arr = runCatching { JSONArray(str("commands")) }.getOrNull() ?: return emptyList()
+        return (0 until arr.length()).map { i ->
+            arr.getJSONObject(i).run {
+                Command(
+                    getString("id"), getLong("time"), optBoolean("unlock"), optBoolean("manual"),
+                    optString("result", FAILED), optString("reason"),
+                )
+            }
+        }
+    }
+
+    private fun writeCommands(list: List<Command>) {
+        // Keep a little more than 24 hours, so the list never comes up short.
+        val keep = list.filter { it.time >= System.currentTimeMillis() - 2 * DAY_MS }.take(100)
+        val arr = JSONArray()
+        keep.forEach {
+            arr.put(JSONObject().put("id", it.id).put("time", it.time).put("unlock", it.unlock)
+                .put("manual", it.manual).put("result", it.result).put("reason", it.reason))
+        }
+        put("commands", arr.toString())
+    }
+
+    /** Lets the screen redraw when a receiver or the lock worker writes something. */
+    fun listen(l: SharedPreferences.OnSharedPreferenceChangeListener) = sp.registerOnSharedPreferenceChangeListener(l)
+
+    companion object {
+        /** Choices for the main screen's delay stepper: 30 s, then 1–10 minutes. */
+        val DELAY_OPTIONS = listOf(30) + (1..10).map { it * 60 }
+
+        const val PENDING = "pending"
+        const val SUCCESS = "success"
+        const val FAILED = "failed"
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
+        private val LOCK = Any()
     }
 }

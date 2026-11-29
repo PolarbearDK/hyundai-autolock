@@ -15,5 +15,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "IoniqAutoLock"
+rootProject.name = "HyundaiAutoLock"
 include(":app")

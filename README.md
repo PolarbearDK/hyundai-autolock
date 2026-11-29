@@ -1,6 +1,6 @@
-# Ioniq Auto-Lock
+# Auto-Lock for Hyundai
 
-Small Android app that locks a European Hyundai (Ioniq 5) when you walk away.
+Small Android app that locks a European Hyundai with Bluelink when you walk away. Developed on an Ioniq 5.
 The car's own keyless system unlocks the doors when you approach but does not lock them when you leave.
 
 How it works:
@@ -25,23 +25,27 @@ You can also open the folder in Android Studio and press Run.
 
 ## Setup on the phone
 
+Setup opens by itself on first launch, and later from the cog at the top right.
+
 1. **Sign in to Bluelink** with the email and password of your Hyundai account.
    The password is encrypted with an Android Keystore key and stored only on the phone.
    The app needs it to sign in again when its session can no longer be refreshed.
 2. **Choose vehicle.**
-3. **Choose the car's Bluetooth device.** Pick the entry for the car's head unit from the paired list.
-4. **Set delay.**
+3. **Bluelink PIN.** Only shown for newer ("CCS2") cars, which need it to lock.
+4. **Choose the car's Bluetooth device.** Pick the entry for the car's head unit from the paired list.
 5. **Allow running in background (battery).** Do this especially on Samsung phones. Also set
-   *Settings → Apps → Ioniq Auto-Lock → Battery → Unrestricted*. Otherwise the OS may delay or kill the countdown.
-6. Turn on **Auto-lock**.
-7. Press **Lock the car now (test)** while the car is unlocked and check that it locks.
+   *Settings → Apps → Auto-Lock → Battery → Unrestricted*. Otherwise the OS may delay or kill the countdown.
+6. Under **Verify**, press **Lock the car now** while the car is unlocked and check that it locks.
    Then try **Simulate disconnect** to see the countdown notification.
+7. On the main screen, turn on **Auto-lock** and set **Lock after** with ‹ › (30 s to 10 minutes, default 2).
 
-The log at the bottom of the screen shows every event (disconnect, cancel, lock result, errors).
+The main screen lists the lock and unlock commands of the last 24 hours, with ✓ when the car confirmed
+the command and ✗ when it failed. The list icon at the top opens the detailed log (disconnects, cancels,
+errors).
 
 ## Notes & limitations
 
-- **Unofficial API.** Hyundai has no public API. `app/src/main/java/app/ioniqlock/BluelinkClient.kt` is a port of
+- **Unofficial API.** Hyundai has no public API. `app/src/main/java/app/hyundaiautolock/BluelinkClient.kt` is a port of
   the open-source `hyundai_kia_connect_api` project (master as of 2026-11): `KiaUvoApiEU.py`, `cci_auth.py`,
   `cci_fingerprint.py` and `ApiImplType1.py`.
   - Hyundai blocked the old browser login (an "abusing request" error), so the app signs in the way Hyundai's

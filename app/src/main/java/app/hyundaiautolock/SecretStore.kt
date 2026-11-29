@@ -1,4 +1,4 @@
-package app.ioniqlock
+package app.hyundaiautolock
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -11,7 +11,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Encrypts the Bluelink password with an AES key that never leaves the Android Keystore. */
 object SecretStore {
-    private const val ALIAS = "ioniqlock-password"
+    private const val ALIAS = "autolock-password"
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

@@ -1,4 +1,4 @@
-package app.ioniqlock
+package app.hyundaiautolock
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -12,6 +12,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 
 /** Schedules / cancels the delayed lock and shows the countdown notification. */
@@ -22,9 +23,11 @@ object LockScheduler {
     const val NOTIF_PENDING = 1
     const val NOTIF_RESULT = 2
 
-    fun schedule(context: Context, delaySeconds: Int) {
+    /** [manual] only labels the command in the history ("manual" vs "auto"). */
+    fun schedule(context: Context, delaySeconds: Int, manual: Boolean = false) {
         val request = OneTimeWorkRequestBuilder<LockWorker>()
             .setInitialDelay(delaySeconds.toLong(), TimeUnit.SECONDS)
+            .setInputData(workDataOf(LockWorker.KEY_MANUAL to manual))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .build()
@@ -32,7 +35,7 @@ object LockScheduler {
         showPending(context, delaySeconds)
     }
 
-    fun lockNow(context: Context) = schedule(context, 0)
+    fun lockNow(context: Context) = schedule(context, 0, manual = true)
 
     fun cancel(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)

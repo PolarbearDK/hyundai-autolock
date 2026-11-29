@@ -1,4 +1,4 @@
-package app.ioniqlock
+package app.hyundaiautolock
 
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
@@ -50,7 +50,7 @@ class ActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_CANCEL = "app.ioniqlock.CANCEL"
-        const val ACTION_LOCK_NOW = "app.ioniqlock.LOCK_NOW"
+        const val ACTION_CANCEL = "app.hyundaiautolock.CANCEL"
+        const val ACTION_LOCK_NOW = "app.hyundaiautolock.LOCK_NOW"
     }
 }

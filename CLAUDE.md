@@ -1,31 +1,46 @@
-# Ioniq Auto-Lock
+# Auto-Lock for Hyundai
 
-Android app (Kotlin, no Compose, no XML layouts) that locks a European Hyundai Ioniq 5 through the
-Bluelink EU cloud after the phone's Bluetooth link to the car drops. There is a configurable delay,
+Android app (Kotlin, Jetpack Compose, no XML layouts) that locks a European Hyundai with Bluelink through
+the Bluelink EU cloud after the phone's Bluetooth link to the car drops. There is a configurable delay,
 and the lock is cancelled if the car reconnects. See README.md for user-facing setup.
+Developed and tested on the user's Ioniq 5 (CCS2). Launcher label "Auto-Lock", package `app.hyundaiautolock`
+(was `app.ioniqlock` until 2026-11-29).
+
+The UI deliberately copies the user's other app "tid" (C:\Repo\tid): full-screen pages with ← back instead
+of popups, a big round green ✓ save button at the bottom, radio rows for choices (the delay is a ‹ › stepper on the main screen instead). `Page`, `SaveButton` and
+`RadioRow` in `Ui.kt` are copied from tid's `ui/Components.kt` and `ui/Pages.kt`.
 
 ## Build & run
 
 - JDK: only Android Studio's bundled JBR (Java 25) is installed, which is why the project is on
   Gradle 9.6 + AGP 9.5.3 (built-in Kotlin, no `kotlin-android` plugin). Gradle 8.x fails on Java 25.
+  The Compose compiler plugin (`org.jetbrains.kotlin.plugin.compose`) must match AGP's built-in Kotlin (2.2.10).
   - bash: `export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"`
   - `./gradlew assembleDebug` / `./gradlew installDebug`
 - adb: `$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe` (not on PATH).
-  - App state can be read with `adb shell run-as app.ioniqlock cat shared_prefs/ioniqlock.xml`.
-  - The in-app event log is the `log` key. Don't print token or password keys.
+  - App state can be read with `adb shell run-as app.hyundaiautolock cat shared_prefs/autolock.xml`.
+  - The in-app event log is the `log` key; `commands` is the JSON command history (main screen list).
+    Don't print token or password keys.
 - No Python on this machine. Use bash/sed/awk or the Edit tool.
 - To preview SVG/HTML: headless Chrome, `chrome.exe --headless=new --screenshot=... file:///...`.
 
-## Code map (app/src/main/java/app/ioniqlock)
+## Code map (app/src/main/java/app/hyundaiautolock)
 
 - `Receivers.kt`: `BluetoothReceiver` (manifest-registered ACL_CONNECTED/DISCONNECTED, filtered by the
   car's MAC address) and `ActionReceiver` (Cancel / Lock now buttons on the notification).
 - `LockScheduler.kt`: WorkManager unique work "lock-car" with an initial delay, plus the countdown and
   result notifications.
-- `LockWorker.kt`: calls `BluelinkClient.lockDoors()` and retries on network errors.
+- `LockWorker.kt`: runs the lock through `DoorCommands` and retries on network errors.
+- `DoorCommands.kt`: sends lock/unlock, waits up to a minute for the car's answer
+  (`BluelinkClient.awaitAction`, upstream `check_action_status`) and records it in the command history.
+  Bluelink accepting a command only means the server took it, not that the car did it.
 - `BluelinkClient.kt`: the Bluelink EU client (see below).
-- `Prefs.kt`: SharedPreferences. `SecretStore.kt` encrypts the password with an Android Keystore AES-GCM key.
-- `MainActivity.kt`: settings screen built in code.
+- `Prefs.kt`: SharedPreferences, including the command history. `SecretStore.kt` encrypts the password with
+  an Android Keystore AES-GCM key.
+- `MainActivity.kt`: `AppState` (makes Prefs observable for Compose) and screen navigation.
+- `MainScreen.kt`: main screen (auto-lock switch, delay stepper, last 24 hours of commands) and the log page.
+- `SetupPages.kt`: Setup page (numbered steps + Verify buttons) and one full page per step.
+- `Ui.kt`: theme and the components shared with tid.
 
 ## Bluelink EU API (the fragile part)
 

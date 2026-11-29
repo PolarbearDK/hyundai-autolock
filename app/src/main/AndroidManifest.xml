@@ -14,7 +14,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Ioniq Auto-Lock"
+        android:label="Auto-Lock"
         android:theme="@style/AppTheme">
 
         <activity

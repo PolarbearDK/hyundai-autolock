@@ -1,4 +1,4 @@
-package app.ioniqlock
+package app.hyundaiautolock
 
 import org.json.JSONObject
 import java.math.BigInteger
@@ -114,12 +114,18 @@ class BluelinkClient(private val prefs: Prefs) {
     }
 
     /** Sends the remote "lock doors" command. Returns the server's message id. */
-    fun lockDoors(): String = withSession {
+    fun lockDoors(): String = doorCommand("close")
+
+    /** Sends the remote "unlock doors" command. Returns the server's message id. */
+    fun unlockDoors(): String = doorCommand("open")
+
+    /** [action] is "close" (lock) or "open" (unlock), same values for both protocols. */
+    private fun doorCommand(action: String): String = withSession {
         val vid = prefs.vehicleId.ifBlank { throw BluelinkException("No vehicle selected") }
         val j = if (!prefs.ccs2) {
             apiJson(
                 "POST", Bluelink.SPA_API + "vehicles/$vid/control/door", authHeaders(0),
-                JSONObject().put("action", "close").put("deviceId", prefs.deviceId).toString()
+                JSONObject().put("action", action).put("deviceId", prefs.deviceId).toString()
             )
         } else {
             if (prefs.pin.isBlank()) {
@@ -132,10 +138,32 @@ class BluelinkClient(private val prefs: Prefs) {
             }
             apiJson(
                 "POST", Bluelink.SPA_API_V2 + "vehicles/$vid/ccs2/control/door", headers,
-                JSONObject().put("command", "close").toString()
+                JSONObject().put("command", action).toString()
             )
         }
         j.optString("msgId")
+    }
+
+    /**
+     * Polls GET notifications/{id}/records (upstream check_action_status) until the command with [msgId]
+     * has a final result: "success", "fail" or "non-response". Returns the full record, or the last one
+     * seen ("result" null = still pending) / null if it never showed up within [timeoutSec].
+     */
+    fun awaitAction(msgId: String, timeoutSec: Int = 60): JSONObject? {
+        val vid = prefs.vehicleId
+        val end = System.currentTimeMillis() + timeoutSec * 1000L
+        var last: JSONObject? = null
+        while (System.currentTimeMillis() < end) {
+            val j = withSession {
+                apiJson("GET", Bluelink.SPA_API + "notifications/$vid/records", authHeaders(if (prefs.ccs2) 1 else 0), null)
+            }
+            val arr = j.optJSONArray("resMsg")
+            last = (0 until (arr?.length() ?: 0)).map { arr!!.getJSONObject(it) }
+                .firstOrNull { it.optString("recordId") == msgId } ?: last
+            if (last != null && !last.isNull("result")) return last
+            Thread.sleep(5000)
+        }
+        return last
     }
 
     // =====================================================================

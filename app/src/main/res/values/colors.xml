@@ -3,5 +3,7 @@
     <color name="brand_purple">#8C33CC</color>
     <color name="brand_purple_dark">#6A1F9E</color>
     <color name="brand_purple_light">#C58BEB</color>
-    <color name="check_green">#2E7D32</color>
+    <!-- Same as the Compose background colours in Ui.kt, so there is no flash on start. -->
+    <color name="window_light">#FAFAFA</color>
+    <color name="window_dark">#121212</color>
 </resources>
