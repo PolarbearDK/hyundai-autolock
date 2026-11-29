@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Scaled 0.8 around the centre so the design fills the 72dp visible area like the preview. -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.8" android:scaleY="0.8">
+            <!-- Hyundai logo (hyundai-svgrepo-com.svg), mapped to x 23..81, y 31..60.7 -->
+            <group android:translateX="23" android:translateY="16.71" android:scaleX="0.06877" android:scaleY="0.06877">
+                <path android:fillColor="#FFFFFF" android:pathData="M421.7,640.5c233,0,421.7-96.9,421.7-216.3S654.7,207.8,421.7,207.8C188.8,207.8,0,304.7,0,424.1S188.8,640.5,421.7,640.5z M500.9,534.2c-6.9,16.2-19.1,51.1-46.8,64.9c-8.5,4-19,6.1-28.1,6.4c-2.1,0.3-3.5,0-4,0c-77.9,0-150.3-10.6-211-29.2c-0.5-0.3-1.9-0.8-1.9-0.8c-6.1-1.9-9-4.5-9-7.7c0-2.7,1.3-4.8,3.5-6.9c0.8-0.8,2.1-1.9,3.7-3.5c13.8-11.7,56.4-42.3,135.5-73c28-10.6,62.8-23.9,99.3-31.7C463.7,448.6,543,436.7,500.9,534.2L500.9,534.2z M714.4,316.3c1.3-2.7,3.5-5,7.2-5c2.1-0.3,4.5,0.3,8.5,2.9c49.5,30.5,79.1,68.6,79.1,109.9c0,74.7-95.8,138.7-232.6,166.8c-8.8,1.9-14.6,1.9-16.7-0.5c-1.3-1.6-1.9-3.7,0-6.6c0.8-1.6,1.9-2.9,3.7-4.8C638.2,491,695.1,361.1,711,323.4C712,320.3,713.2,317.9,714.4,316.3L714.4,316.3z M343.8,313.4c6.9-16.2,19.1-51.1,46.8-64.9c8.5-4.2,19-6.1,28.1-6.4c2.1,0,3.7,0,4.2,0c77.6,0,150.1,10.9,210.7,29.2c0.5,0,1.9,0.5,2.4,0.8c5.6,1.9,8.5,4.5,8.5,7.7c0,2.9-1.6,4.8-3.5,6.9c-0.8,0.8-2.1,2.1-3.7,3.5c-14.1,11.7-56.1,42.3-135.5,72.6c-28,10.9-62.8,23.9-99.3,32C380.9,399.1,301.7,411.1,343.8,313.4L343.8,313.4z M267.4,257.3c8.8-1.9,15.7-1.9,17.5,0.5c1.3,1.3,1.9,3.7,0,6.6c-0.8,1.6-1.9,2.9-3.5,5C206.7,357.4,149.9,487.3,134,524.7c-1.3,2.7-2.4,5.3-3.5,6.9c-1.6,2.7-3.7,4.8-7.2,5c-1.9,0-4.5-0.5-8.8-2.9c-49.5-30.5-80-68.6-80-109.9C34.9,349.4,130.7,285.3,267.4,257.3L267.4,257.3z" />
+            </group>
+            <!-- Padlock, 13 x 16.6 at (65.5, 61.4) -->
+            <group android:translateX="52.5" android:translateY="50.57" android:scaleX="0.3611" android:scaleY="0.3609">
+                <path android:pathData="M44,50 V42 A10,10 0 0 1 64,42 V50" android:strokeWidth="5" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:fillColor="#00000000" />
+                <path android:fillType="evenOdd" android:fillColor="#FFFFFF" android:pathData="M42,48 H66 A4,4 0 0 1 70,52 V70 A4,4 0 0 1 66,74 H42 A4,4 0 0 1 38,70 V52 A4,4 0 0 1 42,48 Z M54,55 A3,3 0 0 1 55.5,60.6 V66 H52.5 V60.6 A3,3 0 0 1 54,55 Z" />
+            </group>
+    </group>
+</vector>
