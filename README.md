@@ -12,6 +12,11 @@ How it works:
 
 No software runs in the car and no SmartThings is needed. Everything happens on the phone.
 
+## Install a release
+
+Download the APK from the repository's GitHub Releases page on the phone and open it. Android asks to allow
+installing from your browser or Files app. Updates install the same way and keep your settings.
+
 ## Build & install
 
 Requirements: the Android SDK (Android Studio). The bundled JBR works, because the project uses Gradle 9 and AGP 9.
@@ -22,6 +27,25 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
 You can also open the folder in Android Studio and press Run.
+
+## Releases
+
+Version numbers come from git tags via [GitVersion](https://gitversion.net) (`GitVersion.yml`).
+GitHub Actions (`.github/workflows/build.yml`) builds a signed APK on every push to `main`:
+
+- Tag a commit on `main` as `v1.2.3` and push the tag. That build is version 1.2.3 and is published as a
+  GitHub Release with the APK attached.
+- Commits after the tag build as `1.2.4-N`, a test build, downloadable from the workflow run.
+- `versionCode` is major×10000 + minor×100 + patch, so every release can install over the previous one.
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Local builds are version `0.0.0-local`. The release signing key lives outside the repo; see
+`app/build.gradle.kts`. A debug build has a different signature from a release build, so switching
+between them on the phone means uninstalling first, which clears the app's settings.
 
 ## Setup on the phone
 

@@ -123,6 +123,17 @@ fun SetupPage(state: AppState, go: (Screen) -> Unit, onBack: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        // versionName comes from GitVersion in CI ("0.0.0-local" for local builds).
+        val version = remember {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+        }
+        Text(
+            "Version $version",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 16.dp),
+        )
     }
 
     if (confirmUnlock) {

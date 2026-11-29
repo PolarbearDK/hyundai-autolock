@@ -65,7 +65,13 @@ master as of 2026-11. The relevant upstream files are `KiaUvoApiEU.py` (region 1
 
 ## Git / workflow
 
-- Main checkout: `C:\Repo\hyundai`, branch `master`. Orca sessions may run in a worktree under
+- Main checkout: `C:\Repo\hyundai`, branch `main` (renamed from `master` on 2026-11-29; single branch, no dev). Orca sessions may run in a worktree under
   `C:\Users\philip.DSDEVELOPMENT\orca\workspaces\hyundai\`. Changes made there must be merged into
-  `master` before Android Studio (opened on C:\Repo\hyundai) sees them. Say so explicitly.
+  `main` before Android Studio (opened on C:\Repo\hyundai) sees them. Say so explicitly.
 - Commit only when asked.
+- GitHub: `PolarbearDK/hyundai-autolock` (public). Release flow copied from tid: GitVersion 7
+  (`GitVersion.yml`, GitHubFlow/v1) + `.github/workflows/build.yml`. A `v1.2.3` tag publishes a GitHub
+  Release with the signed APK. versionName/versionCode come from `-PversionName`/`-PversionCode`.
+- Release signing: keystore `C:\Users\philip.DSDEVELOPMENT\.android-keys\autolock-release.jks`, credentials
+  `AUTOLOCK_*` in `~/.gradle/gradle.properties` and as repo secrets (`AUTOLOCK_KEYSTORE_BASE64` etc.).
+  Never print them. Debug and release builds have different signatures: uninstall before switching.

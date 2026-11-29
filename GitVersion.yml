@@ -1,0 +1,7 @@
+# Version numbers come from git history and tags (https://gitversion.net), GitVersion 7 format.
+# Single branch (main), like tid but without dev:
+#  - Tag a commit on main as v1.2.3 -> release version 1.2.3
+#  - Commits on main after that     -> 1.2.4-N (test builds, N = commits since the tag)
+workflow: GitHubFlow/v1
+calculation:
+  tag-prefix: "[vV]?"

@@ -5,3 +5,10 @@ local.properties
 *.iml
 .kotlin/
 captures/
+*.apk
+*.aab
+output-metadata.json
+
+# Keystore files
+*.jks
+*.keystore

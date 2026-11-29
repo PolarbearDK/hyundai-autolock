@@ -1,0 +1,102 @@
+# Builds Auto-Lock on every push to main and on pull requests (copied from tid's build.yml).
+# Pushing a tag like v1.2.3 also publishes a GitHub Release with the signed APK.
+#
+# Repository secrets used for signing (Settings -> Secrets and variables -> Actions):
+#   AUTOLOCK_KEYSTORE_BASE64   the release keystore (.jks), base64-encoded
+#   AUTOLOCK_KEYSTORE_PASSWORD keystore password
+#   AUTOLOCK_KEY_ALIAS         key alias (autolock)
+#   AUTOLOCK_KEY_PASSWORD      key password
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to create releases
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # GitVersion needs the full history and tags
+
+      # ---------- Version (GitVersion) ----------
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.x'
+
+      - name: Calculate version
+        id: version
+        run: |
+          dotnet tool install --global GitVersion.Tool --version 7.0.1
+          dotnet-gitversion --output json > gitversion.json
+          cat gitversion.json
+          major=$(jq -r .Major gitversion.json)
+          minor=$(jq -r .Minor gitversion.json)
+          patch=$(jq -r .Patch gitversion.json)
+          semver=$(jq -r .SemVer gitversion.json)
+          # Android versionCode must grow with every release: 1.2.3 -> 10203
+          code=$(( major * 10000 + minor * 100 + patch ))
+          echo "semver=$semver" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "### Version $semver (versionCode $code)" >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------- Build ----------
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"
+
+      - name: Decode signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.AUTOLOCK_KEYSTORE_BASE64 }}
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/autolock-release.jks"
+          echo "ORG_GRADLE_PROJECT_AUTOLOCK_KEYSTORE=$RUNNER_TEMP/autolock-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          ORG_GRADLE_PROJECT_AUTOLOCK_KEYSTORE_PASSWORD: ${{ secrets.AUTOLOCK_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_AUTOLOCK_KEY_ALIAS: ${{ secrets.AUTOLOCK_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_AUTOLOCK_KEY_PASSWORD: ${{ secrets.AUTOLOCK_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -PversionName=${{ steps.version.outputs.semver }} \
+            -PversionCode=${{ steps.version.outputs.code }}
+          mv app/build/outputs/apk/release/app-release*.apk "auto-lock-${{ steps.version.outputs.semver }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auto-lock-${{ steps.version.outputs.semver }}
+          path: auto-lock-*.apk
+
+      # ---------- Release (tags only) ----------
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Auto-Lock for Hyundai ${{ steps.version.outputs.semver }}
+          files: auto-lock-*.apk
+          generate_release_notes: true
+          body: |
+            ## Install on Android
+            1. On the phone, download **auto-lock-${{ steps.version.outputs.semver }}.apk** below.
+            2. Open it. Android asks to allow installing from this source (your browser or Files app) – allow it.
+            3. Samsung: if installation is blocked, turn off *Settings → Security and privacy → Auto Blocker* while installing.
+
+            To update later, install the new APK the same way – your settings are kept.
