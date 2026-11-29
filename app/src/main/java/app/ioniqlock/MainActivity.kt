@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -26,9 +27,30 @@ import android.widget.Toast
 /** Settings screen. Built in code to keep the project small. */
 class MainActivity : Activity() {
     private lateinit var prefs: Prefs
-    private lateinit var statusView: TextView
+    private lateinit var incompleteView: TextView
     private lateinit var logView: TextView
     private lateinit var enabledSwitch: Switch
+    private lateinit var stepBluelink: Step
+    private lateinit var stepVehicle: Step
+    private lateinit var stepPin: Step
+    private lateinit var stepBluetooth: Step
+    private lateinit var stepDelay: Step
+    private lateinit var stepBackground: Step
+
+    /** A numbered setup step: header with a green check on the right, one button, value line below it. */
+    private class Step(
+        val title: String,
+        val section: View,
+        val titleView: TextView,
+        private val check: TextView,
+        private val value: TextView,
+    ) {
+        /** done = null means the step has no completion state (no check is ever shown). */
+        fun show(done: Boolean?, valueText: String) {
+            check.visibility = if (done == true) View.VISIBLE else View.INVISIBLE
+            value.text = valueText
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,31 +69,51 @@ class MainActivity : Activity() {
             text = t; setOnClickListener { onClick() }
         })
 
-        statusView = TextView(this).apply { textSize = 15f }
-        add(statusView)
-
         enabledSwitch = Switch(this).apply {
             text = "Auto-lock when the car's Bluetooth disconnects"
             isChecked = prefs.enabled
-            setPadding(0, 24, 0, 0)
             setOnCheckedChangeListener { _, on -> prefs.enabled = on; refresh() }
         }
         add(enabledSwitch)
+        incompleteView = TextView(this).apply { textSize = 14f; alpha = 0.7f; setPadding(0, 8, 0, 0) }
+        add(incompleteView)
 
-        header("1. Hyundai Bluelink account")
-        button("Sign in to Bluelink") { signIn() }
-        button("Set Bluelink PIN (needed for newer CCS2 cars)") { setPin() }
+        fun step(title: String, buttonText: String, onClick: () -> Unit): Step {
+            val titleView = TextView(this).apply {
+                textSize = 18f; setTypeface(typeface, Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val check = TextView(this).apply {
+                text = "✓"; textSize = 22f; setTypeface(typeface, Typeface.BOLD)
+                setTextColor(getColor(R.color.check_green))
+                visibility = View.INVISIBLE
+            }
+            val value = TextView(this).apply { textSize = 14f; alpha = 0.7f; setPadding(0, 4, 0, 0) }
+            val section = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 32, 0, 0)
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 0, 0, 8)
+                    addView(titleView)
+                    addView(check)
+                })
+                addView(Button(this@MainActivity).apply { text = buttonText; setOnClickListener { onClick() } })
+                addView(value)
+            }
+            add(section)
+            return Step(title, section, titleView, check, value)
+        }
 
-        header("2. Vehicle")
-        button("Choose vehicle") { chooseVehicle() }
+        stepBluelink = step("Hyundai Bluelink account", "Sign in to Bluelink") { signIn() }
+        stepVehicle = step("Vehicle", "Choose vehicle") { chooseVehicle() }
+        stepPin = step("Bluelink PIN", "Set Bluelink PIN") { setPin() }
+        stepBluetooth = step("Car Bluetooth", "Choose the car's Bluetooth device") { chooseCarBluetooth() }
+        stepDelay = step("Delay", "Set delay before locking") { setDelay() }
+        stepBackground = step("Background", "Allow running in background (battery)") { requestBatteryExemption() }
 
-        header("3. Car Bluetooth")
-        button("Choose the car's Bluetooth device") { chooseCarBluetooth() }
-
-        header("4. Delay")
-        button("Set delay before locking") { setDelay() }
-
-        header("Test & reliability")
+        header("Test")
         button("Lock the car now (test)") {
             prefs.log("Manual test lock")
             LockScheduler.lockNow(this)
@@ -81,7 +123,6 @@ class MainActivity : Activity() {
             prefs.log("Simulated disconnect")
             LockScheduler.schedule(this, prefs.delaySeconds)
         }
-        button("Allow running in background (battery)") { requestBatteryExemption() }
 
         header("Log")
         logView = TextView(this).apply { textSize = 12f; typeface = Typeface.MONOSPACE }
@@ -98,17 +139,28 @@ class MainActivity : Activity() {
     private fun refresh() {
         val pm = getSystemService(PowerManager::class.java)
         val unrestricted = pm.isIgnoringBatteryOptimizations(packageName)
-        val ok = "✔"; val no = "✘"
-        statusView.text = buildString {
-            appendLine("${if (prefs.signedIn) ok else no} Bluelink: " +
-                if (prefs.signedIn) "signed in as ${prefs.username}" else "not signed in")
-            appendLine("${if (prefs.vehicleId.isNotBlank()) ok else no} Vehicle: " +
-                prefs.vehicleName.ifBlank { "not chosen" } + if (prefs.ccs2) " (CCS2)" else "")
-            appendLine("${if (prefs.carAddress.isNotBlank()) ok else no} Car Bluetooth: " +
-                prefs.carName.ifBlank { "not chosen" })
-            appendLine("$ok Delay: ${prefs.delaySeconds}s")
-            append("${if (unrestricted) ok else no} Background: " + if (unrestricted) "unrestricted" else "may be restricted")
+        val vehicleChosen = prefs.vehicleId.isNotBlank()
+        stepBluelink.show(prefs.signedIn,
+            if (prefs.signedIn) "Signed in as ${prefs.username}" else "Not signed in")
+        stepVehicle.show(vehicleChosen,
+            if (vehicleChosen) prefs.vehicleName + if (prefs.ccs2) " (CCS2)" else "" else "No vehicle chosen")
+        stepPin.section.visibility = if (prefs.ccs2) View.VISIBLE else View.GONE
+        stepPin.show(prefs.pin.isNotBlank(),
+            if (prefs.pin.isNotBlank()) "PIN saved" else "Your car needs the Bluelink PIN to lock")
+        stepBluetooth.show(prefs.carAddress.isNotBlank(), prefs.carName.ifBlank { "No device chosen" })
+        stepDelay.show(null, "${prefs.delaySeconds} seconds")
+        stepBackground.show(unrestricted, if (unrestricted) "Unrestricted" else "May be restricted by battery optimisation")
+
+        // Number the visible steps, so hiding the PIN step doesn't leave a gap.
+        var n = 0
+        for (s in listOf(stepBluelink, stepVehicle, stepPin, stepBluetooth, stepDelay, stepBackground)) {
+            if (s.section.visibility == View.VISIBLE) s.titleView.text = "${++n}. ${s.title}"
         }
+
+        val complete = prefs.signedIn && vehicleChosen && (!prefs.ccs2 || prefs.pin.isNotBlank()) &&
+            prefs.carAddress.isNotBlank() && unrestricted
+        incompleteView.text = "Setup incomplete. Finish the steps without a ✓ below."
+        incompleteView.visibility = if (complete) View.GONE else View.VISIBLE
         enabledSwitch.isChecked = prefs.enabled
         logView.text = prefs.logText.ifBlank { "(empty)" }
     }
