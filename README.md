@@ -25,10 +25,9 @@ You can also open the folder in Android Studio and press Run.
 
 ## Setup on the phone
 
-1. **Sign in to Bluelink.** This opens Hyundai's own EU login page inside the app, so the captcha works.
-   The app keeps only the resulting refresh token, never your password.
-   - If the in-app login does not finish, use **…or paste a refresh token**. A token generated with the
-     hyundai_kia_connect_api token tool (the one Home Assistant users use) works.
+1. **Sign in to Bluelink** with the email and password of your Hyundai account.
+   The password is encrypted with an Android Keystore key and stored only on the phone.
+   The app needs it to sign in again when its session can no longer be refreshed.
 2. **Choose vehicle.**
 3. **Choose the car's Bluetooth device.** Pick the entry for the car's head unit from the paired list.
 4. **Set delay.**
@@ -42,12 +41,18 @@ The log at the bottom of the screen shows every event (disconnect, cancel, lock 
 
 ## Notes & limitations
 
-- **Unofficial API.** Hyundai has no public API. The endpoints, IDs and "Stamp" header in
-  `app/src/main/java/app/ioniqlock/BluelinkClient.kt` follow the open-source
-  `hyundai_kia_connect_api` project. If Hyundai changes their backend, that file is the one to update.
-- **PIN.** Older Ioniq 5s lock without the Bluelink PIN. Newer ("CCS2") cars may need it. Set it only
-  if the test lock fails.
+- **Unofficial API.** Hyundai has no public API. `app/src/main/java/app/ioniqlock/BluelinkClient.kt` is a port of
+  the open-source `hyundai_kia_connect_api` project (master as of 2026-11): `KiaUvoApiEU.py`, `cci_auth.py`,
+  `cci_fingerprint.py` and `ApiImplType1.py`.
+  - Hyundai blocked the old browser login (an "abusing request" error), so the app signs in the way Hyundai's
+    newer app does.
+  - The login token requests must carry an HMAC signature (`X-Fingerprint`). The signing keys change with new
+    releases of Hyundai's app. An error that mentions "fingerprint rejected" means the constants need updating
+    from `cci_fingerprint.py`.
+- **PIN.** Older Ioniq 5s lock without the Bluelink PIN. Newer ("CCS2") cars need it, and the app says so if
+  it is missing.
 - **Rate limits.** Bluelink limits the number of remote commands per day. One lock per trip is fine.
 - **Edge case.** If you switch the car off and stay in it longer than the delay, it locks with you inside.
   You can still open the doors from the inside. Increase the delay if this bothers you.
-- The refresh token is valid for months. When it expires, the lock fails with a notification. Sign in again.
+- If the app can't sign in again on its own (for example after you change your password), the lock fails
+  with a notification. Sign in again in the app.

@@ -59,11 +59,8 @@ class MainActivity : Activity() {
         add(enabledSwitch)
 
         header("1. Hyundai Bluelink account")
-        button("Sign in to Bluelink") {
-            startActivityForResult(Intent(this, LoginActivity::class.java), REQ_LOGIN)
-        }
-        button("…or paste a refresh token") { pasteRefreshToken() }
-        button("Set Bluelink PIN (only if lock fails without it)") { setPin() }
+        button("Sign in to Bluelink") { signIn() }
+        button("Set Bluelink PIN (needed for newer CCS2 cars)") { setPin() }
 
         header("2. Vehicle")
         button("Choose vehicle") { chooseVehicle() }
@@ -98,19 +95,13 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_LOGIN && resultCode == RESULT_OK && prefs.vehicleId.isBlank()) chooseVehicle()
-    }
-
     private fun refresh() {
         val pm = getSystemService(PowerManager::class.java)
         val unrestricted = pm.isIgnoringBatteryOptimizations(packageName)
         val ok = "✔"; val no = "✘"
         statusView.text = buildString {
-            appendLine("${if (prefs.refreshToken.isNotBlank()) ok else no} Bluelink: " +
-                if (prefs.refreshToken.isNotBlank()) "signed in" else "not signed in")
+            appendLine("${if (prefs.signedIn) ok else no} Bluelink: " +
+                if (prefs.signedIn) "signed in as ${prefs.username}" else "not signed in")
             appendLine("${if (prefs.vehicleId.isNotBlank()) ok else no} Vehicle: " +
                 prefs.vehicleName.ifBlank { "not chosen" } + if (prefs.ccs2) " (CCS2)" else "")
             appendLine("${if (prefs.carAddress.isNotBlank()) ok else no} Car Bluetooth: " +
@@ -122,31 +113,49 @@ class MainActivity : Activity() {
         logView.text = prefs.logText.ifBlank { "(empty)" }
     }
 
-    private fun background(label: String, work: () -> Unit) {
-        Toast.makeText(this, "$label…", Toast.LENGTH_SHORT).show()
-        Thread {
-            val r = runCatching(work)
-            runOnUiThread {
-                r.onFailure {
-                    prefs.log("$label failed: ${it.message}")
-                    AlertDialog.Builder(this).setTitle("$label failed").setMessage(it.message).show()
-                }
-                refresh()
-            }
-        }.start()
-    }
-
-    private fun pasteRefreshToken() {
-        val input = EditText(this).apply { hint = "refresh token" }
+    private fun signIn() {
+        val email = EditText(this).apply {
+            hint = "Email"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setText(prefs.username)
+        }
+        val password = EditText(this).apply {
+            hint = "Password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 0)
+            addView(email)
+            addView(password)
+        }
         AlertDialog.Builder(this)
-            .setTitle("Bluelink refresh token")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val t = input.text.toString()
-                if (t.isNotBlank()) background("Validating token") {
-                    BluelinkClient(prefs).useRefreshToken(t)
-                    prefs.log("Refresh token saved")
-                }
+            .setTitle("Hyundai account (Bluelink Europe)")
+            .setView(form)
+            .setPositiveButton("Sign in") { _, _ ->
+                val user = email.text.toString().trim()
+                val pw = password.text.toString()
+                if (user.isEmpty() || pw.isEmpty()) return@setPositiveButton
+                Toast.makeText(this, "Signing in…", Toast.LENGTH_SHORT).show()
+                Thread {
+                    val r = runCatching {
+                        prefs.clearSession()
+                        BluelinkClient(prefs).login(user, pw)
+                        prefs.username = user
+                        prefs.passwordEnc = SecretStore.encrypt(pw)
+                    }
+                    runOnUiThread {
+                        r.onSuccess {
+                            prefs.log("Signed in to Bluelink as $user")
+                            refresh()
+                            if (prefs.vehicleId.isBlank()) chooseVehicle()
+                        }.onFailure {
+                            prefs.log("Sign-in failed: ${it.message}")
+                            AlertDialog.Builder(this).setTitle("Sign-in failed").setMessage(it.message).show()
+                            refresh()
+                        }
+                    }
+                }.start()
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -252,7 +261,6 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val REQ_LOGIN = 1
         private const val REQ_PERMS = 2
     }
 }

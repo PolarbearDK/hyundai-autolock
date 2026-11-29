@@ -25,10 +25,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".LoginActivity"
-            android:exported="false" />
-
         <!-- ACL connect/disconnect are protected system broadcasts and are exempt from the
              implicit-broadcast ban, so this fires even when the app is not running. -->
         <receiver

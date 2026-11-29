@@ -25,8 +25,20 @@ class Prefs(context: Context) {
     var carAddress: String get() = str("carAddress"); set(v) { put("carAddress", v) }
     var carName: String get() = str("carName"); set(v) { put("carName", v) }
 
-    // Bluelink credentials / session
-    var refreshToken: String get() = str("refreshToken"); set(v) { put("refreshToken", v) }
+    // Bluelink credentials (password is Keystore-encrypted, see SecretStore)
+    var username: String get() = str("username"); set(v) { put("username", v) }
+    var passwordEnc: String get() = str("passwordEnc"); set(v) { put("passwordEnc", v) }
+
+    // CCI token set (OneApp login service)
+    var cciAccessToken: String get() = str("cciAccessToken"); set(v) { put("cciAccessToken", v) }
+    var cciRefreshToken: String get() = str("cciRefreshToken"); set(v) { put("cciRefreshToken", v) }
+    var nonCcsToken: String get() = str("nonCcsToken"); set(v) { put("nonCcsToken", v) }
+    var nonCcsRefreshToken: String get() = str("nonCcsRefreshToken"); set(v) { put("nonCcsRefreshToken", v) }
+    var exchangeableToken: String get() = str("exchangeableToken"); set(v) { put("exchangeableToken", v) }
+    var exchangeableRefreshToken: String get() = str("exchangeableRefreshToken"); set(v) { put("exchangeableRefreshToken", v) }
+    var idToken: String get() = str("idToken"); set(v) { put("idToken", v) }
+
+    // CCS bearer token for the vehicle API
     var accessToken: String get() = str("accessToken"); set(v) { put("accessToken", v) }
     var accessTokenExpiry: Long
         get() = sp.getLong("accessTokenExpiry", 0)
@@ -40,6 +52,18 @@ class Prefs(context: Context) {
     var ccs2: Boolean
         get() = sp.getBoolean("ccs2", false)
         set(v) { sp.edit().putBoolean("ccs2", v).commit() }
+
+    val signedIn: Boolean get() = username.isNotBlank() && passwordEnc.isNotBlank()
+
+    fun clearSession() {
+        val e = sp.edit()
+        listOf(
+            "cciAccessToken", "cciRefreshToken", "nonCcsToken", "nonCcsRefreshToken",
+            "exchangeableToken", "exchangeableRefreshToken", "idToken", "accessToken",
+            "accessTokenExpiry", "deviceId",
+        ).forEach { e.remove(it) }
+        e.commit()
+    }
 
     val logText: String get() = str("log")
 
