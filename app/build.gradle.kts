@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "app.ioniqlock"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.ioniqlock"
