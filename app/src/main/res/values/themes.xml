@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light theme; values-night/themes.xml supplies the dark variant, so the app follows the phone. -->
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.Light.DarkActionBar">
+        <item name="android:colorPrimary">@color/brand_purple</item>
+        <item name="android:colorPrimaryDark">@color/brand_purple_dark</item>
+        <item name="android:colorAccent">@color/brand_purple</item>
+    </style>
+</resources>
