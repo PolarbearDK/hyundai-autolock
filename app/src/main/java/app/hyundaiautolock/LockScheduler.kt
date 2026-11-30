@@ -25,15 +25,29 @@ object LockScheduler {
 
     /** [manual] only labels the command in the history ("manual" vs "auto"). */
     fun schedule(context: Context, delaySeconds: Int, manual: Boolean = false) {
-        val request = OneTimeWorkRequestBuilder<LockWorker>()
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request(delaySeconds, manual, 0))
+        showPending(context, delaySeconds,
+            if (delaySeconds > 0) "Car will lock" else "Locking car…", "Car Bluetooth disconnected")
+    }
+
+    /**
+     * Called by the running [LockWorker] after the car refused. Appended to the same unique work (REPLACE
+     * would cancel the caller), so a reconnect or a new disconnect cancels it like the first attempt.
+     */
+    fun scheduleRetry(context: Context, delaySeconds: Int, manual: Boolean, refusals: Int, reason: String) {
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request(delaySeconds, manual, refusals))
+        showPending(context, delaySeconds, "Car refused to lock – trying again", reason)
+    }
+
+    private fun request(delaySeconds: Int, manual: Boolean, refusals: Int) =
+        OneTimeWorkRequestBuilder<LockWorker>()
             .setInitialDelay(delaySeconds.toLong(), TimeUnit.SECONDS)
-            .setInputData(workDataOf(LockWorker.KEY_MANUAL to manual))
+            .setInputData(workDataOf(LockWorker.KEY_MANUAL to manual, LockWorker.KEY_REFUSALS to refusals))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
-        showPending(context, delaySeconds)
-    }
 
     fun lockNow(context: Context) = schedule(context, 0, manual = true)
 
@@ -42,12 +56,13 @@ object LockScheduler {
         nm(context).cancel(NOTIF_PENDING)
     }
 
-    private fun showPending(context: Context, delaySeconds: Int) {
+    private fun showPending(context: Context, delaySeconds: Int, title: String, text: String) {
         ensureChannels(context)
         val n = Notification.Builder(context, CHANNEL_PENDING)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle(if (delaySeconds > 0) "Car will lock" else "Locking car…")
-            .setContentText("Car Bluetooth disconnected")
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setWhen(System.currentTimeMillis() + delaySeconds * 1000L)
             .setShowWhen(true)
             .setUsesChronometer(delaySeconds > 0)

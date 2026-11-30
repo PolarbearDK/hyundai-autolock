@@ -9,6 +9,9 @@ How it works:
 2. A countdown starts (default 120 s), shown as a notification with **Cancel** and **Lock now** buttons.
 3. If the car reconnects before the countdown ends (you were only restarting the car, for example), the lock is cancelled.
 4. When the countdown ends, the app sends the same remote "lock doors" command as the Hyundai **Bluelink Europe** app. The command goes through Hyundai's cloud, so the car needs mobile coverage. It does not need Bluetooth.
+5. If the car refuses to lock (a door, the tailgate or the bonnet is open, or the car is still on), the app
+   reads the car's last reported status to say why, and tries again after 1 and 3 minutes. Reconnecting
+   cancels the retries. Only the last failure gives a "Could not lock car" notification.
 
 No software runs in the car and no SmartThings is needed. Everything happens on the phone.
 

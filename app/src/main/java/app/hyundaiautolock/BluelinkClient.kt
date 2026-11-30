@@ -145,6 +145,17 @@ class BluelinkClient(private val prefs: Prefs) {
     }
 
     /**
+     * The car's last reported status (upstream update_vehicle_with_cached_state: GET ccs2/carstatus/latest,
+     * used for every car, not only CCS2). Doesn't wake the car. Returns resMsg; the state is in
+     * resMsg.state.Vehicle, e.g. Cabin.Door.Row1.Driver.Open, Body.Trunk.Open, DrivingReady.
+     */
+    fun carStatus(): JSONObject = withSession {
+        val vid = prefs.vehicleId.ifBlank { throw BluelinkException("No vehicle selected") }
+        apiJson("GET", Bluelink.SPA_API + "vehicles/$vid/ccs2/carstatus/latest", authHeaders(if (prefs.ccs2) 1 else 0), null)
+            .getJSONObject("resMsg")
+    }
+
+    /**
      * Polls GET notifications/{id}/records (upstream check_action_status) until the command with [msgId]
      * has a final result: "success", "fail" or "non-response". Returns the full record, or the last one
      * seen ("result" null = still pending) / null if it never showed up within [timeoutSec].

@@ -30,7 +30,11 @@ of popups, a big round green ✓ save button at the bottom, radio rows for choic
   car's MAC address) and `ActionReceiver` (Cancel / Lock now buttons on the notification).
 - `LockScheduler.kt`: WorkManager unique work "lock-car" with an initial delay, plus the countdown and
   result notifications.
-- `LockWorker.kt`: runs the lock through `DoorCommands` and retries on network errors.
+- `LockWorker.kt`: runs the lock through `DoorCommands` and retries on network errors. When the car refuses
+  ("[Fail] Cannot lock doors…"), it appends a retry to the same unique work after 1 and then 2 more minutes.
+- `DoorCommands.kt` names the refusal cause from `BluelinkClient.carStatus()` (GET ccs2/carstatus/latest,
+  cached, doesn't wake the car): doors, `Body.Trunk.Open`, `Body.Hood.Open`, `DrivingReady`. The raw values
+  are logged ("Car status (…)") because these field names come from upstream and are not yet verified on this car.
 - `DoorCommands.kt`: sends lock/unlock, waits up to a minute for the car's answer
   (`BluelinkClient.awaitAction`, upstream `check_action_status`) and records it in the command history.
   Bluelink accepting a command only means the server took it, not that the car did it.
