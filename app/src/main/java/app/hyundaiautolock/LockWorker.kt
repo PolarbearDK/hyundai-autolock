@@ -34,7 +34,7 @@ class LockWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             Result.success()
         } catch (e: IOException) {
             // Network trouble before Bluelink got the command (e.g. walking out of Wi-Fi range): retry.
-            prefs.log("Network error: ${e.message} (attempt ${runAttemptCount + 1})")
+            prefs.log("Network error: ${e.logText} (attempt ${runAttemptCount + 1})")
             Result.retry()
         }
     }

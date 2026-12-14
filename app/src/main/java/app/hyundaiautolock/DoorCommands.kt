@@ -22,15 +22,15 @@ object DoorCommands {
             if (unlock) client.unlockDoors() else client.lockDoors()
         } catch (e: IOException) {
             if (rethrowNetworkErrors) throw e
-            return fail(prefs, unlock, manual, "$verb FAILED (network)", "Network error: ${e.message}")
+            return fail(prefs, unlock, manual, "$verb FAILED (network)", "Network error: ${e.message}", "Network error: ${e.logText}")
         } catch (e: Exception) {
-            return fail(prefs, unlock, manual, "$verb FAILED", e.message ?: e.toString())
+            return fail(prefs, unlock, manual, "$verb FAILED", e.message ?: e.toString(), e.logText)
         }
         prefs.log("$verb command accepted by Bluelink (msgId=$msgId)")
         val id = prefs.addCommand(unlock, manual)
 
         val record = runCatching { client.awaitAction(msgId) }
-            .onFailure { prefs.log("Could not get the car's answer: ${it.message}") }
+            .onFailure { prefs.log("Could not get the car's answer: ${it.logText}") }
             .getOrNull()
         val result = record?.takeUnless { it.isNull("result") }?.optString("result")
         prefs.log("$verb result: ${result ?: "no answer from the car"} ${record ?: ""}")
@@ -55,11 +55,11 @@ object DoorCommands {
     private fun refusalReason(prefs: Prefs, client: BluelinkClient, carMessage: String): String {
         val fallback = carMessage.ifBlank { "The car refused the command" }
         val status = runCatching { client.carStatus() }
-            .onFailure { prefs.log("Could not read car status: ${it.message}") }
+            .onFailure { prefs.log("Could not read car status: ${it.logText}") }
             .getOrNull() ?: return fallback
         val state = status.optJSONObject("state")?.optJSONObject("Vehicle")
         if (state == null) {
-            prefs.log("Car status without state: ${status.toString().take(300)}")
+            prefs.log("Car status without state: $status")
             return fallback
         }
         val checks = listOf(
@@ -89,8 +89,11 @@ object DoorCommands {
         else -> false
     }
 
-    private fun fail(prefs: Prefs, unlock: Boolean, manual: Boolean, logPrefix: String, reason: String): Outcome {
-        prefs.log("$logPrefix: $reason")
+    /** [reason] goes to the command history (short); [logReason] to the log, with the server's whole response. */
+    private fun fail(
+        prefs: Prefs, unlock: Boolean, manual: Boolean, logPrefix: String, reason: String, logReason: String = reason,
+    ): Outcome {
+        prefs.log("$logPrefix: $logReason")
         prefs.addCommand(unlock, manual, Prefs.FAILED, reason)
         return Outcome(false, reason)
     }

@@ -225,7 +225,7 @@ fun SignInPage(state: AppState, go: (Screen) -> Unit) {
                 // First sign-in: continue straight to choosing the car.
                 go(if (prefs.vehicleId.isBlank()) Screen.Vehicle else Screen.Setup)
             }.onFailure {
-                prefs.log("Sign-in failed: ${it.message}")
+                prefs.log("Sign-in failed: ${it.logText}")
                 error = it.message ?: it.toString()
                 state.refresh()
             }
@@ -273,7 +273,7 @@ fun VehiclePage(state: AppState, go: (Screen) -> Unit) {
         withContext(Dispatchers.IO) { runCatching { BluelinkClient(prefs).listVehicles() } }
             .onSuccess { vehicles = it }
             .onFailure {
-                prefs.log("Loading vehicles failed: ${it.message}")
+                prefs.log("Loading vehicles failed: ${it.logText}")
                 error = it.message ?: it.toString()
             }
     }

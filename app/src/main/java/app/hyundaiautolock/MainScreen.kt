@@ -213,14 +213,170 @@ private fun Box28(content: @Composable () -> Unit) =
 
 private val TIME = SimpleDateFormat("HH:mm", Locale.getDefault())
 
-/** The detailed event log, newest first. */
+/** The detailed event log, newest first: one row per entry under day headers. Nothing is shortened. */
 @Composable
 fun LogPage(state: AppState, onBack: () -> Unit) {
+    val entries = parseLog(state.prefs.logText)
     Page(title = "Log", onBack = onBack) {
+        if (entries.isEmpty()) {
+            Text("(empty)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@Page
+        }
+        Column {
+            var day: String? = null
+            for (entry in entries) {
+                if (entry.day != null && entry.day != day) {
+                    day = entry.day
+                    Text(
+                        day,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = if (entry === entries.first()) 0.dp else 16.dp, bottom = 4.dp),
+                    )
+                }
+                LogRow(entry)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogRow(entry: LogEntry) {
+    val color = when (entry.kind) {
+        LogKind.Error -> MaterialTheme.colorScheme.error
+        LogKind.Success -> checkGreen()
+        LogKind.Technical -> MaterialTheme.colorScheme.onSurfaceVariant
+        LogKind.Normal -> MaterialTheme.colorScheme.onSurface
+    }
+    // The time sits centred in the separator above the entry, so the text and tables get the full width.
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
         Text(
-            state.prefs.logText.ifBlank { "(empty)" },
+            entry.time,
             fontFamily = FontFamily.Monospace,
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp),
         )
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp)) {
+        val (text, table) = splitTable(entry.message)
+        if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+        if (table != null) LogTable(table)
+    }
+}
+
+/**
+ * Key/value table. The key column is as wide as the longest key, but at most half the width
+ * (longer keys wrap); the values take the rest.
+ */
+@Composable
+private fun LogTable(rows: List<Pair<String, String>>) {
+    val style = MaterialTheme.typography.bodySmall
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        val gap = 12.dp
+        val longest = rows.maxOf { measurer.measure(it.first, style).size.width }
+        val keyWidth = minOf(with(density) { longest.toDp() } + 1.dp, maxWidth / 2)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for ((key, value) in rows) {
+                Row {
+                    Text(
+                        key,
+                        style = style,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(keyWidth),
+                    )
+                    Spacer(Modifier.width(gap))
+                    Text(value, style = style, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Splits a log message into its text and a key/value table, when it contains JSON (nested keys flattened
+ * to "a.b" and "a[0]") or ends in a "key=value, key=value" list like the car status line.
+ * Returns a null table when there's nothing to tabulate or the JSON doesn't parse.
+ */
+private fun splitTable(message: String): Pair<String, List<Pair<String, String>>?> {
+    val start = message.indexOf('{')
+    val end = message.lastIndexOf('}')
+    if (start >= 0 && end > start) {
+        val json = runCatching { org.json.JSONObject(message.substring(start, end + 1)) }.getOrNull()
+        if (json != null) {
+            val rows = mutableListOf<Pair<String, String>>()
+            flattenJson("", json, rows)
+            val text = (message.substring(0, start).trimEnd() + " " + message.substring(end + 1).trim()).trim()
+            return text to rows
+        }
+    }
+    val colon = message.lastIndexOf(": ")
+    if (colon >= 0) {
+        val parts = message.substring(colon + 2).split(", ")
+        val pair = Regex("""^([\w.\[\]-]+)=(.*)$""")
+        if (parts.size >= 2 && parts.all { pair.matches(it) }) {
+            val rows = parts.map { pair.find(it)!!.destructured.let { (k, v) -> k to v } }
+            return message.substring(0, colon + 1) to rows
+        }
+    }
+    return message to null
+}
+
+private fun flattenJson(prefix: String, value: Any?, out: MutableList<Pair<String, String>>) {
+    when (value) {
+        is org.json.JSONObject ->
+            if (value.length() == 0) out += prefix to "{}"
+            else value.keys().forEach { flattenJson(if (prefix.isEmpty()) it else "$prefix.$it", value.opt(it), out) }
+        is org.json.JSONArray ->
+            if (value.length() == 0) out += prefix to "[]"
+            else for (i in 0 until value.length()) flattenJson("$prefix[$i]", value.opt(i), out)
+        else -> out += prefix to (if (value == null || value == org.json.JSONObject.NULL) "null" else value.toString())
+    }
+}
+
+private enum class LogKind { Normal, Success, Error, Technical }
+
+/** [day] is "Today", "Yesterday" or e.g. "Sat 12 Dec"; null when the line had no readable timestamp. */
+private class LogEntry(val day: String?, val time: String, val message: String, val kind: LogKind)
+
+/** Parses Prefs.log lines ("dd/MM HH:mm:ss  message"). The year isn't stored: a date after today is last year's. */
+private fun parseLog(text: String): List<LogEntry> {
+    val today = java.util.Calendar.getInstance()
+    val yesterday = (today.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+    val dayFormat = SimpleDateFormat("EEE d MMM", Locale.getDefault())
+    val pattern = Regex("""^(\d{2})/(\d{2}) (\d{2}:\d{2}:\d{2})\s+(.*)$""")
+    return text.lines().filter { it.isNotBlank() }.map { line ->
+        val m = pattern.find(line) ?: return@map LogEntry(null, "", line, logKind(line))
+        val (dd, mm, time, message) = m.destructured
+        val date = java.util.Calendar.getInstance().apply {
+            clear()
+            set(today.get(java.util.Calendar.YEAR), mm.toInt() - 1, dd.toInt())
+            if (after(today)) add(java.util.Calendar.YEAR, -1)
+        }
+        fun sameDay(a: java.util.Calendar, b: java.util.Calendar) =
+            a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) &&
+                a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
+        val day = when {
+            sameDay(date, today) -> "Today"
+            sameDay(date, yesterday) -> "Yesterday"
+            else -> dayFormat.format(date.time)
+        }
+        LogEntry(day, time, message, logKind(message))
+    }
+}
+
+/** Colour from keywords in the message, so failures and the car's confirmations stand out. */
+private fun logKind(message: String): LogKind {
+    val m = message.lowercase()
+    return when {
+        "result: success" in m -> LogKind.Success
+        listOf("fail", "error", "refused", "rejected", "could not", "cannot", "no answer").any { it in m } -> LogKind.Error
+        listOf("msgid=", "car status", "session expired", "token", "device id").any { it in m } -> LogKind.Technical
+        else -> LogKind.Normal
     }
 }

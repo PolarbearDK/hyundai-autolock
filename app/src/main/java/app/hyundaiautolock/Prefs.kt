@@ -71,10 +71,17 @@ class Prefs(context: Context) {
 
     val logText: String get() = str("log")
 
+    /**
+     * Adds a log entry. Entries are one line each (server responses can span lines), JSON values of keys
+     * naming a token, password or PIN are masked, and one entry is capped at [MAX_LOG_ENTRY] characters.
+     */
     fun log(msg: String) {
-        Log.i("AutoLock", msg)
+        val clean = msg.replace(Regex("""\s*\R\s*"""), " ")
+            .replace(Regex(""""([^"]*(?i:token|password|pin)[^"]*)"\s*:\s*"[^"]*""""), "\"$1\":\"***\"")
+            .let { if (it.length > MAX_LOG_ENTRY) it.take(MAX_LOG_ENTRY) + " …(cut)" else it }
+        Log.i("AutoLock", clean)
         val ts = SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(Date())
-        val lines = (listOf("$ts  $msg") + logText.lines()).filter { it.isNotBlank() }.take(60)
+        val lines = (listOf("$ts  $clean") + logText.lines()).filter { it.isNotBlank() }.take(60)
         put("log", lines.joinToString("\n"))
     }
 
@@ -145,6 +152,7 @@ class Prefs(context: Context) {
         const val SUCCESS = "success"
         const val FAILED = "failed"
         private const val DAY_MS = 24 * 60 * 60 * 1000L
+        private const val MAX_LOG_ENTRY = 2000
         private val LOCK = Any()
     }
 }

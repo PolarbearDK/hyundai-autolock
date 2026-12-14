@@ -16,7 +16,18 @@ import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-class BluelinkException(message: String, val httpCode: Int = 0, val resCode: String = "") : Exception(message)
+/**
+ * [body] is the server's response. The message (shown in the UI) has at most its first 200 characters,
+ * or none when [showBody] is false; [logText] has all of it.
+ */
+class BluelinkException(
+    summary: String, val httpCode: Int = 0, val resCode: String = "", val body: String = "", showBody: Boolean = true,
+) : Exception(if (body.isBlank() || !showBody) summary else "$summary: ${body.take(200)}") {
+    val fullText = if (body.isBlank()) summary else "$summary: $body"
+}
+
+/** An exception's text for the log: for a Bluelink error, with the server's whole response. */
+val Throwable.logText: String get() = (this as? BluelinkException)?.fullText ?: message ?: toString()
 
 /**
  * Client for the Hyundai Bluelink **Europe** cloud (region "Europe" / ccapi:8080), the backend
@@ -89,7 +100,7 @@ class BluelinkClient(private val prefs: Prefs) {
             registerDevice()
         } catch (e: Exception) {
             // Same fallback as the library: CCI login still works with a random identity.
-            prefs.log("Device registration failed (${e.message}); using random device id")
+            prefs.log("Device registration failed (${e.logText}); using random device id")
             UUID.randomUUID().toString()
         }
         prefs.deviceId = deviceId
@@ -210,7 +221,7 @@ class BluelinkClient(private val prefs: Prefs) {
                 refreshCci()
                 return
             } catch (e: Exception) {
-                prefs.log("Token refresh failed (${e.message}); signing in again")
+                prefs.log("Token refresh failed (${e.logText}); signing in again")
             }
         }
         val user = prefs.username
@@ -277,7 +288,7 @@ class BluelinkClient(private val prefs: Prefs) {
             ua + cookieHeader(cookies) + ("Content-Type" to "application/x-www-form-urlencoded"),
             form, followRedirects = false, throwOnError = false
         )
-        if (r.code != 302) throw BluelinkException("Sign-in failed: HTTP ${r.code} ${r.body.take(200)}")
+        if (r.code != 302) throw BluelinkException("Sign-in failed: HTTP ${r.code}", r.code, body = r.body)
         val location = r.header("Location").orEmpty()
         val query = queryParams(location)
         query["code"]?.let { return it }
@@ -304,7 +315,7 @@ class BluelinkClient(private val prefs: Prefs) {
         j.optString("exchangeableAccessToken").takeIf { it.isNotBlank() }?.let { prefs.exchangeableToken = it }
         j.optString("exchangeableRefreshToken").takeIf { it.isNotBlank() }?.let { prefs.exchangeableRefreshToken = it }
         j.optString("idToken").takeIf { it.isNotBlank() }?.let { prefs.idToken = it }
-        if (prefs.cciAccessToken.isBlank()) throw BluelinkException("Token response had no accessToken: ${j.toString().take(200)}")
+        if (prefs.cciAccessToken.isBlank()) throw BluelinkException("Token response had no accessToken", body = j.toString())
     }
 
     /** CCI access token -> CCS bearer token usable on ccapi:8080. */
@@ -320,7 +331,7 @@ class BluelinkClient(private val prefs: Prefs) {
         val r = signedPost("${Bluelink.CCI_API}/auth/v1/token-exchange?serviceType=CCS", prefs.deviceId, "", extra)
         val j = JSONObject(r.body)
         val ccs = j.optString("accessToken").ifBlank { j.optString("ccsAccessToken") }
-        if (ccs.isBlank()) throw BluelinkException("CCS token exchange returned no token: ${r.body.take(200)}")
+        if (ccs.isBlank()) throw BluelinkException("CCS token exchange returned no token", body = r.body)
         val ttl = maxOf(j.optLong("expiresTime", 3600) - 360, 300)
         prefs.accessToken = "Bearer $ccs"
         prefs.accessTokenExpiry = System.currentTimeMillis() + ttl * 1000
@@ -378,7 +389,7 @@ class BluelinkClient(private val prefs: Prefs) {
         if (r.code != 200) {
             val gate = runCatching { JSONObject(r.body).optInt("code") }.getOrNull()
             val hint = if (gate in setOf(9035, 9036, 9037)) " (fingerprint rejected – Hyundai rotated the app keys; check cci_fingerprint.py in hyundai_kia_connect_api)" else ""
-            throw BluelinkException("HTTP ${r.code} from ${URL(url).path}$hint: ${r.body.take(200)}", r.code)
+            throw BluelinkException("HTTP ${r.code} from ${URL(url).path}$hint", r.code, body = r.body)
         }
         return r
     }
@@ -450,11 +461,14 @@ class BluelinkClient(private val prefs: Prefs) {
     private fun apiJson(method: String, url: String, headers: Map<String, String>, body: String?): JSONObject {
         val r = http(method, url, headers, body, throwOnError = false)
         val j = runCatching { JSONObject(r.body) }.getOrNull()
-            ?: throw BluelinkException("HTTP ${r.code} from ${URL(url).path}: ${r.body.take(200)}", r.code)
+            ?: throw BluelinkException("HTTP ${r.code} from ${URL(url).path}", r.code, body = r.body)
         if (j.optString("retCode") == "F" || r.code !in 200..299) {
             val resCode = j.optString("resCode")
-            val msg = j.optString("resMsg").ifBlank { j.optString("error") }.ifBlank { r.body.take(200) }
-            throw BluelinkException("Bluelink error ${resCode.ifBlank { "HTTP ${r.code}" }}: $msg", r.code, resCode)
+            val msg = j.optString("resMsg").ifBlank { j.optString("error") }
+            throw BluelinkException(
+                "Bluelink error ${resCode.ifBlank { "HTTP ${r.code}" }}" + if (msg.isBlank()) "" else ": $msg",
+                r.code, resCode, body = r.body, showBody = msg.isBlank(),
+            )
         }
         return j
     }
@@ -488,7 +502,7 @@ class BluelinkClient(private val prefs: Prefs) {
             val stream = if (code < 400) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
             if (throwOnError && code !in 200..399) {
-                throw BluelinkException("HTTP $code from ${URL(url).path}: ${text.take(200)}", code)
+                throw BluelinkException("HTTP $code from ${URL(url).path}", code, body = text)
             }
             return HttpResult(code, text, conn.headerFields.filterKeys { it != null })
         } finally {
