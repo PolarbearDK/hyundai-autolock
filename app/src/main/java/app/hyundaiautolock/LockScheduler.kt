@@ -56,6 +56,15 @@ object LockScheduler {
         nm(context).cancel(NOTIF_PENDING)
     }
 
+    /** Like [cancel], but returns whether a lock was waiting or running. Blocking (reads WorkManager's database). */
+    fun cancelIfPending(context: Context): Boolean {
+        val pending = runCatching {
+            WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK_NAME).get().any { !it.state.isFinished }
+        }.getOrDefault(false)
+        cancel(context)
+        return pending
+    }
+
     private fun showPending(context: Context, delaySeconds: Int, title: String, text: String) {
         ensureChannels(context)
         val n = Notification.Builder(context, CHANNEL_PENDING)

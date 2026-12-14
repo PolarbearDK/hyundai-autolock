@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import kotlin.concurrent.thread
 
 /** Fires on any Bluetooth connect/disconnect; only reacts to the configured car. */
 class BluetoothReceiver : BroadcastReceiver() {
@@ -26,8 +27,16 @@ class BluetoothReceiver : BroadcastReceiver() {
                 LockScheduler.schedule(context, prefs.delaySeconds)
             }
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
-                prefs.log("Car connected – pending lock cancelled")
-                LockScheduler.cancel(context)
+                // cancelIfPending() reads WorkManager's database, so do it off the main thread.
+                val done = goAsync()
+                thread {
+                    try {
+                        val cancelled = LockScheduler.cancelIfPending(context)
+                        prefs.log(if (cancelled) "Car connected – pending lock cancelled" else "Car connected")
+                    } finally {
+                        done.finish()
+                    }
+                }
             }
         }
     }
